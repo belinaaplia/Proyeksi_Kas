@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proyeksi Kas</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div id="login" hidden>
+  <form id="lf" class="card login">
+    <h1>Proyeksi Kas</h1>
+    <p class="m">Masuk untuk melanjutkan</p>
+    <label>Email<input type="email" id="em" required autocomplete="username"></label>
+    <label>Password<input type="password" id="pw" required autocomplete="current-password"></label>
+    <p id="le" class="no"></p>
+    <button class="pri" id="lb">Masuk</button>
+  </form>
+</div>
+
+<div id="shell" hidden>
+  <aside id="side"></aside>
+  <main id="app"></main>
+</div>
+
+<!-- Library. Default lewat CDN; untuk offline, simpan ke assets/vendor/ (lihat README) -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<script src="config.js"></script>
+<script src="assets/logic.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
