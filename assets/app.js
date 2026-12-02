@@ -31,7 +31,7 @@ function curKey() { // contoh: 'dash', 'input/dit_sun', 'config'
 }
 function renderSide(key) {
   const a = (h, t, c = '') => `<a href="#${h}" class="${c}${key == h ? ' on' : ''}">${esc(t)}</a>`;
-  $('#side').innerHTML = `<h1>Proyeksi Kas</h1>${a('dash', 'Dashboard')}<div class="grp">Input Data</div>
+  $('#side').innerHTML = `<h1><img src="assets/logo.png" alt=""><span>Proyeksi Kas</span></h1>${a('dash', 'Dashboard')}<div class="grp">Input Data</div>
     ${Object.entries(TABLES).map(([k, v]) => a('input/' + k, v, 'sub')).join('')}${a('config', 'Konfigurasi')}
     <div class="user"><span>${esc(SESSION.user.email)}</span><button class="sec" id="lo">Keluar</button></div>`;
   $('#lo').onclick = () => db.auth.signOut();
@@ -210,7 +210,7 @@ async function pgDash() {
     <label>Sampai bulan<input type="month" id="to"></label>
     <button class="sec" id="rf">Muat ulang data</button>
     <button class="pri" id="xl">Unduh Excel</button></div>
-    <p class="m" style="margin-top:10px">Nilai dalam miliar rupiah, berdasarkan Nominal (IDR).</p><div id="out" class="sc"></div></div>`;
+    <p class="m" style="margin-top:10px">Nilai dalam miliar rupiah, berdasarkan Nominal (IDR).</p><div id="out" class="sc"></div></div><div id="charts"></div>`;
   for (const k of ['r', 'g', 'from', 'to']) { $('#' + k).value = cfg[k]; $('#' + k).onchange = e => { cfg[k] = e.target.value; draw(); }; }
   $('#rf').onclick = async () => { await refresh(); draw(); };
   $('#xl').onclick = () => {
@@ -223,13 +223,74 @@ async function pgDash() {
 }
 function draw() {
   const {r, g, from, to} = cfg;
-  if (!from || !to || from > to) { $('#out').innerHTML = '<p class="m">Pilih rentang bulan yang valid.</p>'; VIEW = null; return; }
+  if (!from || !to || from > to) { $('#out').innerHTML = '<p class="m">Pilih rentang bulan yang valid.</p>'; VIEW = null; drawCharts({periods: [], rows: []}, g); return; }
   const {periods, rows} = buildReport(REPORTS[r].tree, DATA, RM, g, from, to);
   const lab = p => g == 'w' ? 'Mgg ' + p : p, rd = x => Math.round(x * 100) / 100;
   VIEW = [['Uraian', ...periods.map(lab), 'Total'], ...rows.map(w => [' '.repeat(w.depth * 3) + w.label, ...w.values.map(rd), rd(w.sum)])];
   $('#out').innerHTML = !periods.length ? '<p class="m">Belum ada data pada rentang ini.</p>'
     : `<table><tr><th>Uraian</th>${periods.map(p => `<th>${lab(p)}</th>`).join('')}<th>Total</th></tr>` +
-      rows.map(w => `<tr class="${w.isTotal ? 't' : ''}"><td style="padding-left:${10 + w.depth * 18}px">${esc(w.label)}</td>${w.values.map(x => `<td>${fmt(x)}</td>`).join('')}<td><b>${fmt(w.sum)}</b></td></tr>`).join('') + '</table>';
+      rows.map(w => `<tr class="${w.isTotal ? (w.depth ? 't' : 't t0') : ''}"><td style="padding-left:${10 + w.depth * 18}px">${esc(w.label)}</td>${w.values.map(x => `<td>${fmt(x)}</td>`).join('')}<td><b>${fmt(w.sum)}</b></td></tr>`).join('') + '</table>';
+  drawCharts({periods, rows}, g);
+}
+
+/* ---------- Grafik ---------- */
+let CH = [];
+const PAL = ['#F9B417', '#A8559E', '#6E246B'], ORANGE = '#F47F20';   // SUN, SBSN, Pinjaman | garis total
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const clab = (p, g) => g == 'm' ? `${MON[+p.slice(5, 7) - 1]} ${p.slice(0, 4)}` : (g == 'w' ? 'Mgg ' : '') + p.slice(8, 10) + '/' + p.slice(5, 7);
+
+function drawCharts(rep, g) {
+  CH.forEach(c => c.destroy()); CH = [];
+  const el = $('#charts'), {periods, rows} = rep, cc = (REPORTS[cfg.r] || {}).charts;
+  el.innerHTML = '';
+  if (!periods.length || !cc) return;
+  if (typeof Chart == 'undefined') { el.innerHTML = '<p class="m">Library grafik (Chart.js) gagal dimuat. Periksa koneksi internet.</p>'; return; }
+  const by = l => rows.find(w => w.label == l), groups = cc.stack.map(by).filter(Boolean), tot = by(cc.total);
+  if (!groups.length || !tot) return;
+  const leaves = groups.flatMap((gw, gi) => {
+    const out = []; for (let j = rows.indexOf(gw) + 1; j < rows.length && rows[j].depth > gw.depth; j++) if (!rows[j].isTotal && rows[j].sum) out.push({...rows[j], gi});
+    return out;
+  }).sort((a, b) => b.sum - a.sum);
+  const labels = periods.map(p => clab(p, g));
+  const peak = tot.values.reduce((b, v, i) => v > tot.values[b] ? i : b, 0);
+  let run = 0; const cum = tot.values.map(v => run += v);
+
+  el.innerHTML = `<div class="kpi">
+    <div class="card"><span>Total ${esc(tot.label)}</span><b>${fmt(tot.sum)} M</b></div>
+    <div class="card"><span>Rata-rata per periode</span><b>${fmt(tot.sum / periods.length)} M</b></div>
+    <div class="card"><span>Tertinggi: ${esc(labels[peak])}</span><b>${fmt(tot.values[peak])} M</b></div></div>
+  <div class="charts">
+    <div class="card span2"><h3>Tren per periode</h3><div class="cv"><canvas id="c1"></canvas></div></div>
+    <div class="card"><h3>Komposisi</h3><div class="cv"><canvas id="c2"></canvas></div></div>
+    <div class="card"><h3>Kumulatif</h3><div class="cv"><canvas id="c3"></canvas></div></div>
+    <div class="card span2"><h3>Rincian per akun</h3>
+      <p class="lg">${groups.map((w, i) => `<span><i style="background:${PAL[i]}"></i>${esc(w.label)}</span>`).join('')}</p>
+      <div class="cv" style="height:${Math.max(160, leaves.length * 30 + 60)}px"><canvas id="c4"></canvas></div></div></div>`;
+
+  const cs = getComputedStyle(document.body), mut = cs.getPropertyValue('--mut').trim() || '#777', grid = cs.getPropertyValue('--line').trim() || '#ddd';
+  Chart.defaults.font.family = cs.fontFamily; Chart.defaults.color = mut;
+  const tip = {callbacks: {label: c => `${c.dataset.label ? c.dataset.label + ': ' : ''}${fmt(c.parsed.y ?? c.parsed.x)} M`}};
+  const axis = (extra = {}) => ({grid: {color: grid}, ticks: {callback: v => v.toLocaleString('id-ID')}, ...extra});
+  const mk = (id, cfgc) => CH.push(new Chart($(id), cfgc));
+  const common = {responsive: true, maintainAspectRatio: false, interaction: {mode: 'index', intersect: false}};
+  const leg = {position: 'bottom', labels: {usePointStyle: true, boxWidth: 8}};
+
+  mk('#c1', {type: 'bar', data: {labels, datasets: [
+    ...groups.map((w, i) => ({label: w.label, data: w.values, backgroundColor: PAL[i], stack: 's', borderRadius: 2, order: 2})),
+    {type: 'line', label: tot.label, data: tot.values, borderColor: ORANGE, backgroundColor: ORANGE, borderWidth: 2, tension: .3, pointRadius: periods.length > 40 ? 0 : 3, order: 1}]},
+    options: {...common, plugins: {legend: leg, tooltip: tip}, scales: {x: {stacked: true, grid: {display: false}}, y: axis({stacked: true, title: {display: true, text: 'Rp miliar'}})}}});
+
+  const pos = groups.map(w => Math.max(0, w.sum));
+  if (!pos.some(x => x > 0)) $('#c2').parentNode.innerHTML = '<p class="m">Belum ada nilai positif untuk ditampilkan.</p>';
+  else mk('#c2', {type: 'doughnut', data: {labels: groups.map(w => w.label), datasets: [{data: pos, backgroundColor: PAL, borderColor: cs.getPropertyValue('--card').trim() || '#fff', borderWidth: 2}]},
+    options: {responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: {legend: leg, tooltip: {callbacks: {label: c => `${c.label}: ${fmt(c.parsed)} M (${(c.parsed / pos.reduce((a, b) => a + b, 0) * 100).toFixed(1)}%)`}}}}});
+
+  mk('#c3', {type: 'line', data: {labels, datasets: [{label: 'Kumulatif ' + tot.label, data: cum, borderColor: '#A8559E', backgroundColor: 'rgba(168,85,158,.18)', fill: true, tension: .25, borderWidth: 2, pointRadius: periods.length > 40 ? 0 : 3}]},
+    options: {...common, plugins: {legend: {display: false}, tooltip: tip}, scales: {x: {grid: {display: false}}, y: axis({title: {display: true, text: 'Rp miliar'}})}}});
+
+  if (!leaves.length) $('#c4').parentNode.innerHTML = '<p class="m">Belum ada data per akun.</p>';
+  else mk('#c4', {type: 'bar', data: {labels: leaves.map(w => w.label), datasets: [{data: leaves.map(w => w.sum), backgroundColor: leaves.map(w => PAL[w.gi]), borderRadius: 3}]},
+    options: {responsive: true, maintainAspectRatio: false, indexAxis: 'y', interaction: {mode: 'nearest', intersect: true}, plugins: {legend: {display: false}, tooltip: tip}, scales: {x: axis({title: {display: true, text: 'Rp miliar (total rentang terpilih)'}}), y: {grid: {display: false}}}}});
 }
 
 boot();
