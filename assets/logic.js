@@ -5,16 +5,20 @@ const norm = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const fmt = n => n ? n.toLocaleString('id-ID', {maximumFractionDigits: 2}) : '-';
 const leaves = n => n.kids ? n.kids.flatMap(leaves) : [n.label];
 
-// Angka: "1.234.567,89" / "1,234,567.89" / "1234.5" -> number
+// Angka: "1.234.567,89" / "1,234,567.89" / "(1.000)" / "-1.000" / "1.000-" -> number (negatif didukung)
 function num(v) {
-  let s = String(v ?? '').replace(/[^\d.,-]/g, ''); if (!s) return null;
+  const raw = String(v ?? '').trim();
+  const neg = /\(\s*[^)]*\d[^)]*\)/.test(raw)      // (1.000)
+           || /^[^\d]*[-\u2212\u2013]/.test(raw)      // -1.000  atau  Rp -1.000
+           || /\d\s*[-\u2212\u2013]\s*$/.test(raw);  // 1.000-
+  let s = raw.replace(/[^\d.,]/g, ''); if (!s) return null;
   const c = s.lastIndexOf(','), d = s.lastIndexOf('.');
   if (c > -1 && d > -1) { const dec = c > d ? ',' : '.'; s = s.split(dec == ',' ? '.' : ',').join('').replace(dec, '.'); }
   else if (c > -1 || d > -1) {
     const p = s.split(c > -1 ? ',' : '.');
     s = (p.length > 2 || (p.length == 2 && p[1].length == 3)) ? p.join('') : p.join('.');
   }
-  const n = parseFloat(s); return isNaN(n) ? null : n;
+  const n = parseFloat(s); return isNaN(n) ? null : (neg ? -n : n);
 }
 
 // Tanggal: dd/mm/yyyy, dd-mm-yyyy, yyyy-mm-dd, serial Excel -> 'yyyy-mm-dd'
