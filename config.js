@@ -3,8 +3,8 @@
    ============================================================ */
 
 // 1) Kredensial Supabase (Project Settings > API)
-const SUPABASE_URL = 'https://XXXXXXXX.supabase.co';
-const SUPABASE_KEY = 'ISI_ANON_PUBLIC_KEY';
+const SUPABASE_URL = 'https://pwiazqdfcfdrjglgetum.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_wgbD3GjVWVsVPsTbwMLujg_YaJpkry1';
 
 // 2) Nama tabel di database -> nama tampilan di tab Input Data
 const TABLES = {dit_sun: 'Dit SUN', dit_ps: 'Dit PS', dit_eas: 'Dit EAS', dit_ph: 'Dit PH'};
